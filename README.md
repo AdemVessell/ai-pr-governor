@@ -1,7 +1,12 @@
 # AI PR Governor
 
+[![check](https://github.com/AdemVessell/ai-pr-governor/actions/workflows/check.yml/badge.svg)](https://github.com/AdemVessell/ai-pr-governor/actions/workflows/check.yml)
+
 `ai-pr-governor` is a local pre-tool gate for solo developers using AI coding
 agents at very high velocity.
+
+Status: public alpha. The tool is usable, conservative, and non-mutating. Expect
+the command surface to evolve as more high-volume agent workflows are tested.
 
 It answers one narrow question before an agent opens, pushes, rebases, merges,
 or deletes a branch:
@@ -29,14 +34,28 @@ This tool turns those operational claims into an explicit gate.
 
 ## Install
 
-From this repository:
+From GitHub:
 
 ```bash
+python3 -m pip install git+https://github.com/AdemVessell/ai-pr-governor.git
+```
+
+For local development:
+
+```bash
+git clone https://github.com/AdemVessell/ai-pr-governor.git
+cd ai-pr-governor
 python3 -m pip install -e .
 ```
 
 No runtime dependencies are required. If the GitHub CLI (`gh`) is installed and
 authenticated, merge gates can also inspect PR state and checks.
+
+If the `pr-gov` script is not on your shell `PATH`, use:
+
+```bash
+python3 -m ai_pr_governor --help
+```
 
 ## Usage
 
@@ -198,6 +217,12 @@ pr-gov land-plan --from-file queue-snapshot.json --json
 
 `--from-file` also accepts a prior `pr-gov queue-status --json` payload. Old
 governor findings are ignored and recomputed from the current snapshot fields.
+
+Try the included example:
+
+```bash
+pr-gov land-plan --from-file examples/queue-snapshot.json
+```
 
 ## Recommended High-Velocity Shape
 

@@ -24,6 +24,11 @@ classifiers = [
   "Topic :: Software Development :: Version Control :: Git",
 ]
 
+[project.urls]
+Homepage = "https://github.com/AdemVessell/ai-pr-governor"
+Repository = "https://github.com/AdemVessell/ai-pr-governor"
+Issues = "https://github.com/AdemVessell/ai-pr-governor/issues"
+
 [project.scripts]
 pr-gov = "ai_pr_governor.cli:main"
 
