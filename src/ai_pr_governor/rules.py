@@ -40,7 +40,24 @@ def _pr_findings(e: GitEvidence) -> list[Finding]:
         return findings
     if pr.is_draft:
         findings.append(_warning("pr_is_draft", "PR is still marked draft.", number=pr.number))
-    if pr.merge_state_status and pr.merge_state_status.upper() not in {"CLEAN", "HAS_HOOKS", "UNKNOWN"}:
+    merge_state = (pr.merge_state_status or "UNKNOWN").upper()
+    if merge_state == "UNKNOWN":
+        findings.append(
+            _warning(
+                "mergeability_unknown",
+                "GitHub mergeability is unknown; merge evidence is not fresh enough.",
+                merge_state_status=pr.merge_state_status,
+            )
+        )
+    elif merge_state == "DIRTY":
+        findings.append(
+            _critical(
+                "merge_conflict",
+                "GitHub reports merge conflicts for this PR.",
+                merge_state_status=pr.merge_state_status,
+            )
+        )
+    elif merge_state not in {"CLEAN", "HAS_HOOKS"}:
         findings.append(
             _critical(
                 "pr_not_mergeable",
@@ -93,6 +110,8 @@ def _steps_for(findings: list[Finding]) -> list[str]:
         steps.append("Inspect failing CI checks and fix the matching cause before merge.")
     if "ci_pending" in codes:
         steps.append("Wait for pending checks to finish on the current PR head.")
+    if "merge_conflict" in codes:
+        steps.append("Rebase the PR onto current main and resolve merge conflicts.")
     if "pr_not_mergeable" in codes:
         steps.append("Refresh/rebase the PR and resolve GitHub mergeability blockers.")
     if "local_head_not_pr_head" in codes:
@@ -194,4 +213,3 @@ def evaluate(
         required_next_steps=_steps_for(findings),
         evidence=evidence,
     )
-

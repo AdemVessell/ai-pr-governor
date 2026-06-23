@@ -52,6 +52,18 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(verdict.decision, "hold_for_reaudit")
         self.assertEqual(verdict.prs[0].decision, "hold_for_reaudit")
 
+    def test_unknown_mergeability_holds_pr(self) -> None:
+        verdict = analyze_queue([pr(1, files=["a.py"], merge_state="UNKNOWN")])
+        self.assertEqual(verdict.decision, "hold_for_reaudit")
+        self.assertEqual(verdict.prs[0].decision, "hold_for_reaudit")
+        self.assertIn("mergeability_unknown", {item.code for item in verdict.prs[0].findings})
+
+    def test_dirty_merge_state_reports_merge_conflict(self) -> None:
+        verdict = analyze_queue([pr(1, files=["shared.py"], merge_state="DIRTY")])
+        self.assertEqual(verdict.decision, "block_tool")
+        self.assertEqual(verdict.prs[0].decision, "block_tool")
+        self.assertIn("merge_conflict", {item.code for item in verdict.prs[0].findings})
+
     def test_file_overlap_holds_later_pr(self) -> None:
         verdict = analyze_queue(
             [
@@ -71,4 +83,3 @@ class QueueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

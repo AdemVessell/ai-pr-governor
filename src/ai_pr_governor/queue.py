@@ -139,7 +139,25 @@ def analyze_queue(
         if pr.is_draft:
             pr.findings.append(_finding("warning", "draft_pr", "PR is still draft."))
         status = (pr.merge_state_status or "UNKNOWN").upper()
-        if status not in {"CLEAN", "HAS_HOOKS", "UNKNOWN"}:
+        if status == "UNKNOWN":
+            pr.findings.append(
+                _finding(
+                    "warning",
+                    "mergeability_unknown",
+                    "GitHub mergeability is unknown; refresh queue status before landing.",
+                    merge_state_status=pr.merge_state_status,
+                )
+            )
+        elif status == "DIRTY":
+            pr.findings.append(
+                _finding(
+                    "critical",
+                    "merge_conflict",
+                    "This PR has merge conflicts after queue movement.",
+                    merge_state_status=pr.merge_state_status,
+                )
+            )
+        elif status not in {"CLEAN", "HAS_HOOKS"}:
             pr.findings.append(
                 _finding(
                     "critical",
@@ -208,6 +226,8 @@ def analyze_queue(
         steps.append(f"Merge or auto-merge PR #{recommended.number}, then refresh queue status.")
     if held:
         steps.append("For held PRs: wait for CI, remove draft state, split large diffs, or stack overlapping changes.")
+    if any(any(finding.code == "merge_conflict" for finding in item.findings) for item in prs):
+        steps.append("For conflicted PRs: rebase onto current main or restack after the PR that changed the same files.")
     if blocked:
         steps.append("For blocked PRs: fix failing CI or merge conflicts before retrying.")
     if any(item.overlaps_with for item in prs):

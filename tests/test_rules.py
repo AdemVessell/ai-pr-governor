@@ -78,7 +78,34 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(verdict.decision, "hold_for_reaudit")
         self.assertIn("ci_pending", {item.code for item in verdict.findings})
 
+    def test_merge_holds_unknown_mergeability(self) -> None:
+        evidence = self.base_evidence()
+        evidence.pr = PullRequestEvidence(
+            available=True,
+            number=1,
+            url="https://example.invalid/pr/1",
+            head_sha="abc",
+            merge_state_status="UNKNOWN",
+            passing_checks=["tests"],
+        )
+        verdict = evaluate("merge-pr", evidence)
+        self.assertEqual(verdict.decision, "hold_for_reaudit")
+        self.assertIn("mergeability_unknown", {item.code for item in verdict.findings})
+
+    def test_merge_blocks_dirty_merge_state(self) -> None:
+        evidence = self.base_evidence()
+        evidence.pr = PullRequestEvidence(
+            available=True,
+            number=1,
+            url="https://example.invalid/pr/1",
+            head_sha="abc",
+            merge_state_status="DIRTY",
+            passing_checks=["tests"],
+        )
+        verdict = evaluate("merge-pr", evidence)
+        self.assertEqual(verdict.decision, "block_tool")
+        self.assertIn("merge_conflict", {item.code for item in verdict.findings})
+
 
 if __name__ == "__main__":
     unittest.main()
-
