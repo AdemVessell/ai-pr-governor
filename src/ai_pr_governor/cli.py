@@ -7,12 +7,12 @@ from pathlib import Path
 
 from .git_evidence import collect_evidence
 from .models import Action
-from .queue import inspect_queue
+from .queue import build_land_plan, inspect_queue
 from .rules import evaluate
 
 
 VALID_ACTIONS: tuple[Action, ...] = ("open-pr", "push", "rebase", "merge-pr", "delete-branch")
-VALID_COMMANDS = (*VALID_ACTIONS, "queue-status", "next")
+VALID_COMMANDS = (*VALID_ACTIONS, "queue-status", "next", "land-plan")
 
 
 def _print_text(verdict: object) -> None:
@@ -76,6 +76,23 @@ def _print_queue_text(verdict: object, *, next_only: bool = False) -> None:
             print(f"- {step}")
 
 
+def _print_land_plan_text(verdict: object) -> None:
+    data = verdict.to_dict()  # type: ignore[attr-defined]
+    print(f"Decision: {data['decision']}")
+    print(f"Summary:  {data['summary']}")
+    print(
+        "Counts:   "
+        f"{data['counts']['ready']} ready, "
+        f"{data['counts']['held']} held, "
+        f"{data['counts']['blocked']} blocked, "
+        f"{data['counts']['total']} total"
+    )
+    print()
+    print("Land plan:")
+    for index, step in enumerate(build_land_plan(verdict), start=1):  # type: ignore[arg-type]
+        print(f"{index}. {step}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pr-gov",
@@ -98,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command in {"queue-status", "next"}:
+    if args.command in {"queue-status", "next", "land-plan"}:
         verdict = inspect_queue(
             Path(args.repo),
             limit=args.limit,
@@ -106,9 +123,15 @@ def main(argv: list[str] | None = None) -> int:
             require_review=args.require_review,
         )
         if args.json:
-            print(json.dumps(verdict.to_dict(), indent=2, sort_keys=True))
+            payload = verdict.to_dict()
+            if args.command == "land-plan":
+                payload["land_plan"] = build_land_plan(verdict)
+            print(json.dumps(payload, indent=2, sort_keys=True))
         else:
-            _print_queue_text(verdict, next_only=args.command == "next")
+            if args.command == "land-plan":
+                _print_land_plan_text(verdict)
+            else:
+                _print_queue_text(verdict, next_only=args.command == "next")
     else:
         evidence = collect_evidence(Path(args.repo), main_ref=args.main_ref)
         verdict = evaluate(args.command, evidence, max_files=args.max_files, main_ref=args.main_ref)

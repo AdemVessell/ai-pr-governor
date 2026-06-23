@@ -50,6 +50,7 @@ pr-gov merge-pr
 pr-gov delete-branch
 pr-gov queue-status
 pr-gov next
+pr-gov land-plan
 ```
 
 Machine-readable output:
@@ -143,6 +144,7 @@ For the quoted pain case, queue mode is the important one:
 ```bash
 pr-gov queue-status
 pr-gov next
+pr-gov land-plan
 ```
 
 `queue-status` classifies every open PR:
@@ -154,6 +156,8 @@ pr-gov next
 `next` prints the best next action. It is intentionally non-mutating. It tells
 the agent what is warranted; it does not run the merge.
 
+`land-plan` prints an ordered non-mutating landing plan for the whole queue.
+
 Example shape:
 
 ```text
@@ -162,6 +166,15 @@ Summary:  PR #42 is the next safest merge candidate.
 Counts:   3 ready, 4 held, 1 blocked, 8 total
 
 Recommended next: PR #42 fix typo in parser
+```
+
+Example `land-plan` shape:
+
+```text
+Land plan:
+1. Merge or enable auto-merge for PR #42: fix typo in parser
+2. Hold PR #43: stack or rebase after overlapping PR(s) #42.
+3. Block PR #44: fix failing CI before merge.
 ```
 
 ## What It Does Not Do

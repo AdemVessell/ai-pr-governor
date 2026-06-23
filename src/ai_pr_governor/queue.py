@@ -243,6 +243,47 @@ def analyze_queue(
     )
 
 
+def build_land_plan(verdict: QueueVerdict) -> list[str]:
+    steps: list[str] = []
+    ready = [item for item in verdict.prs if item.decision == "allow_tool"]
+    held = [item for item in verdict.prs if item.decision == "hold_for_reaudit"]
+    blocked = [item for item in verdict.prs if item.decision == "block_tool"]
+
+    for pr in sorted(ready, key=lambda item: (item.changed_file_count, item.number)):
+        steps.append(f"Merge or enable auto-merge for PR #{pr.number}: {pr.title}")
+
+    for pr in held:
+        codes = {finding.code for finding in pr.findings}
+        if "draft_pr" in codes:
+            steps.append(f"Hold PR #{pr.number}: remove draft state when ready.")
+        elif "ci_pending" in codes:
+            steps.append(f"Hold PR #{pr.number}: wait for CI to finish.")
+        elif "mergeability_unknown" in codes:
+            steps.append(f"Hold PR #{pr.number}: refresh GitHub mergeability before landing.")
+        elif "file_overlap_with_earlier_pr" in codes:
+            overlaps = ", ".join(f"#{num}" for num in pr.overlaps_with)
+            steps.append(f"Hold PR #{pr.number}: stack or rebase after overlapping PR(s) {overlaps}.")
+        elif "large_pr" in codes:
+            steps.append(f"Hold PR #{pr.number}: split, stack, or batch the large diff.")
+        else:
+            steps.append(f"Hold PR #{pr.number}: refresh evidence before landing.")
+
+    for pr in blocked:
+        codes = {finding.code for finding in pr.findings}
+        if "merge_conflict" in codes:
+            steps.append(f"Block PR #{pr.number}: rebase/restack and resolve merge conflicts.")
+        elif "ci_failing" in codes:
+            steps.append(f"Block PR #{pr.number}: fix failing CI before merge.")
+        elif "not_mergeable" in codes:
+            steps.append(f"Block PR #{pr.number}: resolve GitHub mergeability blocker.")
+        else:
+            steps.append(f"Block PR #{pr.number}: current evidence does not warrant merge.")
+
+    if not steps:
+        steps.append("No PR work is currently actionable.")
+    return steps
+
+
 def inspect_queue(
     repo: str | Path,
     *,

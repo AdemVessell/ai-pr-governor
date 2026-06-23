@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from ai_pr_governor.models import QueuePullRequest
-from ai_pr_governor.queue import analyze_queue
+from ai_pr_governor.queue import analyze_queue, build_land_plan
 
 
 def pr(
@@ -79,6 +79,21 @@ class QueueTests(unittest.TestCase):
         verdict = analyze_queue([])
         self.assertEqual(verdict.decision, "hold_for_reaudit")
         self.assertEqual(verdict.summary, "No open PRs were found.")
+
+    def test_land_plan_orders_ready_and_repairs(self) -> None:
+        verdict = analyze_queue(
+            [
+                pr(1, files=["a.py"]),
+                pr(2, files=["shared.py"], merge_state="DIRTY"),
+                pr(3, files=["fail.py"], failing=["tests"]),
+                pr(4, files=["draft.py"], draft=True),
+            ]
+        )
+        plan = build_land_plan(verdict)
+        self.assertIn("Merge or enable auto-merge for PR #1", plan[0])
+        self.assertTrue(any("Block PR #2: rebase/restack" in step for step in plan))
+        self.assertTrue(any("Block PR #3: fix failing CI" in step for step in plan))
+        self.assertTrue(any("Hold PR #4: remove draft state" in step for step in plan))
 
 
 if __name__ == "__main__":
