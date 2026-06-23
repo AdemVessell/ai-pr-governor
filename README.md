@@ -57,6 +57,7 @@ Machine-readable output:
 
 ```bash
 pr-gov merge-pr --json --strict-exit
+pr-gov land-plan --json
 ```
 
 Exit codes with `--strict-exit`:
@@ -106,7 +107,7 @@ For high-throughput solo work, the recommended workflow is:
 agent worktree -> pr-gov gate -> local tests -> stack/batch/integration branch -> CI -> merge queue/automerge
 ```
 
-## What It Checks In v0.1
+## What It Checks In v0.2
 
 Local Git evidence:
 
@@ -136,6 +137,8 @@ Queue evidence through `gh pr list`:
 - changed file counts;
 - changed-file overlap with earlier open PRs;
 - next safest PR to merge.
+- bounded ready merge waves;
+- offline queue snapshots with `--from-file`.
 
 ## Queue Mode
 
@@ -144,7 +147,7 @@ For the quoted pain case, queue mode is the important one:
 ```bash
 pr-gov queue-status
 pr-gov next
-pr-gov land-plan
+pr-gov land-plan --wave-size 20
 ```
 
 `queue-status` classifies every open PR:
@@ -157,6 +160,8 @@ pr-gov land-plan
 the agent what is warranted; it does not run the merge.
 
 `land-plan` prints an ordered non-mutating landing plan for the whole queue.
+Ready independent PRs are grouped into bounded merge waves. The default wave
+size is 20 PRs; use `--wave-size 0` if you intentionally want an uncapped wave.
 
 Example shape:
 
@@ -172,9 +177,45 @@ Example `land-plan` shape:
 
 ```text
 Land plan:
-1. Merge or enable auto-merge for PR #42: fix typo in parser
-2. Hold PR #43: stack or rebase after overlapping PR(s) #42.
-3. Block PR #44: fix failing CI before merge.
+1. Wave 1: merge or enable auto-merge for PRs #1-#20 (20 PRs).
+2. Wave 2: merge or enable auto-merge for PRs #21-#40 (20 PRs).
+3. Hold PR #43: stack or rebase after overlapping PR(s) #42.
+4. Block PR #44: fix failing CI before merge.
+```
+
+## Snapshot Mode
+
+For high-throughput work, you often want repeatable queue analysis without
+creating more GitHub traffic. Save a PR-list snapshot, then analyze it locally:
+
+```bash
+gh pr list --state open --limit 200 \
+  --json number,title,createdAt,updatedAt,isDraft,mergeStateStatus,changedFiles,files,statusCheckRollup \
+  > queue-snapshot.json
+
+pr-gov land-plan --from-file queue-snapshot.json --json
+```
+
+`--from-file` also accepts a prior `pr-gov queue-status --json` payload. Old
+governor findings are ignored and recomputed from the current snapshot fields.
+
+## Recommended High-Velocity Shape
+
+For a solo developer producing dozens of AI changes per hour, the practical fix
+is not "open every PR instantly and hope the queue keeps up." Use three lanes:
+
+- **Intake lane:** agents write to separate branches/worktrees and run local
+  tests before opening a PR.
+- **Stack/batch lane:** overlapping file sets become stacked PRs or an
+  integration branch instead of competing independent PRs.
+- **Landing lane:** `pr-gov land-plan` classifies the whole queue, then enables
+  auto-merge in bounded ready waves.
+
+At extreme rates, call the governor before both queue-amplifying actions:
+
+```bash
+pr-gov open-pr --strict-exit
+pr-gov land-plan --wave-size 20
 ```
 
 ## What It Does Not Do
@@ -196,6 +237,10 @@ For a solo developer with 10-20 AI-generated PRs per hour:
 - batch noisy agent work into an integration branch;
 - use this governor before agents open or merge PRs.
 - use `pr-gov queue-status` before deciding whether to merge, rebase, stack, or batch.
+
+For 20+ PRs per minute, do not depend on GitHub PRs as the first coordination
+surface. Use an intake queue or integration branch first, then open PRs only for
+changes that have passed the local gate and are not fighting the same file set.
 
 ## Research Framing
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .git_evidence import collect_evidence
 from .models import Action
-from .queue import build_land_plan, inspect_queue
+from .queue import build_land_plan, build_merge_waves, inspect_queue
 from .rules import evaluate
 
 
@@ -76,7 +76,7 @@ def _print_queue_text(verdict: object, *, next_only: bool = False) -> None:
             print(f"- {step}")
 
 
-def _print_land_plan_text(verdict: object) -> None:
+def _print_land_plan_text(verdict: object, *, max_wave_size: int = 20) -> None:
     data = verdict.to_dict()  # type: ignore[attr-defined]
     print(f"Decision: {data['decision']}")
     print(f"Summary:  {data['summary']}")
@@ -89,7 +89,7 @@ def _print_land_plan_text(verdict: object) -> None:
     )
     print()
     print("Land plan:")
-    for index, step in enumerate(build_land_plan(verdict), start=1):  # type: ignore[arg-type]
+    for index, step in enumerate(build_land_plan(verdict, max_wave_size=max_wave_size), start=1):  # type: ignore[arg-type]
         print(f"{index}. {step}")
 
 
@@ -103,6 +103,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--main-ref", default=None, help="Main/base ref, e.g. origin/main.")
     parser.add_argument("--max-files", type=int, default=12, help="Warn when PR diff exceeds this file count.")
     parser.add_argument("--limit", type=int, default=50, help="Maximum open PRs to inspect for queue commands.")
+    parser.add_argument(
+        "--wave-size",
+        type=int,
+        default=20,
+        help="Maximum ready PRs per land-plan wave; use 0 to disable the cap.",
+    )
+    parser.add_argument(
+        "--from-file",
+        default=None,
+        help="Analyze a saved queue JSON snapshot instead of calling gh pr list.",
+    )
     parser.add_argument("--require-review", action="store_true", help="Treat unapproved review state as a queue hold.")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
     parser.add_argument(
@@ -121,15 +132,17 @@ def main(argv: list[str] | None = None) -> int:
             limit=args.limit,
             max_files=args.max_files,
             require_review=args.require_review,
+            from_file=args.from_file,
         )
         if args.json:
             payload = verdict.to_dict()
             if args.command == "land-plan":
-                payload["land_plan"] = build_land_plan(verdict)
+                payload["land_plan"] = build_land_plan(verdict, max_wave_size=args.wave_size)
+                payload["merge_waves"] = build_merge_waves(verdict, max_wave_size=args.wave_size)
             print(json.dumps(payload, indent=2, sort_keys=True))
         else:
             if args.command == "land-plan":
-                _print_land_plan_text(verdict)
+                _print_land_plan_text(verdict, max_wave_size=args.wave_size)
             else:
                 _print_queue_text(verdict, next_only=args.command == "next")
     else:
