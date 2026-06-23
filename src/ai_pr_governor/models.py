@@ -82,3 +82,65 @@ class Verdict:
             payload["evidence"] = self.evidence.to_dict()
         return payload
 
+
+@dataclass
+class QueuePullRequest:
+    number: int
+    title: str
+    url: str | None = None
+    base_ref: str | None = None
+    head_ref: str | None = None
+    head_sha: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    is_draft: bool = False
+    merge_state_status: str | None = None
+    review_decision: str | None = None
+    changed_file_count: int = 0
+    additions: int = 0
+    deletions: int = 0
+    files: list[str] = field(default_factory=list)
+    failing_checks: list[str] = field(default_factory=list)
+    pending_checks: list[str] = field(default_factory=list)
+    passing_checks: list[str] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    overlaps_with: list[int] = field(default_factory=list)
+
+    @property
+    def decision(self) -> Decision:
+        if any(item.severity == "critical" for item in self.findings):
+            return "block_tool"
+        if any(item.severity == "warning" for item in self.findings):
+            return "hold_for_reaudit"
+        return "allow_tool"
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        payload["decision"] = self.decision
+        return payload
+
+
+@dataclass
+class QueueVerdict:
+    decision: Decision
+    summary: str
+    prs: list[QueuePullRequest] = field(default_factory=list)
+    recommended_next: QueuePullRequest | None = None
+    global_findings: list[Finding] = field(default_factory=list)
+    required_next_steps: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "decision": self.decision,
+            "summary": self.summary,
+            "prs": [item.to_dict() for item in self.prs],
+            "recommended_next": self.recommended_next.to_dict() if self.recommended_next else None,
+            "global_findings": [item.to_dict() for item in self.global_findings],
+            "required_next_steps": self.required_next_steps,
+            "counts": {
+                "total": len(self.prs),
+                "ready": sum(1 for item in self.prs if item.decision == "allow_tool"),
+                "held": sum(1 for item in self.prs if item.decision == "hold_for_reaudit"),
+                "blocked": sum(1 for item in self.prs if item.decision == "block_tool"),
+            },
+        }

@@ -48,6 +48,8 @@ pr-gov push
 pr-gov rebase
 pr-gov merge-pr
 pr-gov delete-branch
+pr-gov queue-status
+pr-gov next
 ```
 
 Machine-readable output:
@@ -124,6 +126,44 @@ Optional GitHub evidence through `gh pr view`:
 - pending checks;
 - local HEAD vs PR HEAD.
 
+Queue evidence through `gh pr list`:
+
+- open PR ordering;
+- draft state;
+- mergeability state;
+- failing and pending checks;
+- changed file counts;
+- changed-file overlap with earlier open PRs;
+- next safest PR to merge.
+
+## Queue Mode
+
+For the quoted pain case, queue mode is the important one:
+
+```bash
+pr-gov queue-status
+pr-gov next
+```
+
+`queue-status` classifies every open PR:
+
+- ready;
+- held for CI/draft/overlap/large diff;
+- blocked by failing checks or mergeability.
+
+`next` prints the best next action. It is intentionally non-mutating. It tells
+the agent what is warranted; it does not run the merge.
+
+Example shape:
+
+```text
+Decision: allow_tool
+Summary:  PR #42 is the next safest merge candidate.
+Counts:   3 ready, 4 held, 1 blocked, 8 total
+
+Recommended next: PR #42 fix typo in parser
+```
+
 ## What It Does Not Do
 
 - It does not resolve conflicts.
@@ -142,6 +182,7 @@ For a solo developer with 10-20 AI-generated PRs per hour:
 - stack dependent changes;
 - batch noisy agent work into an integration branch;
 - use this governor before agents open or merge PRs.
+- use `pr-gov queue-status` before deciding whether to merge, rebase, stack, or batch.
 
 ## Research Framing
 
@@ -152,4 +193,3 @@ This is a practical application of evidence-to-action entitlement:
 
 In this package, the operational claims are Git/PR claims: ready to open, ready
 to push, ready to rebase, ready to merge, or safe to delete.
-

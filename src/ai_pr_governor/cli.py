@@ -7,10 +7,12 @@ from pathlib import Path
 
 from .git_evidence import collect_evidence
 from .models import Action
+from .queue import inspect_queue
 from .rules import evaluate
 
 
 VALID_ACTIONS: tuple[Action, ...] = ("open-pr", "push", "rebase", "merge-pr", "delete-branch")
+VALID_COMMANDS = (*VALID_ACTIONS, "queue-status", "next")
 
 
 def _print_text(verdict: object) -> None:
@@ -29,15 +31,62 @@ def _print_text(verdict: object) -> None:
             print(f"- {step}")
 
 
+def _print_queue_text(verdict: object, *, next_only: bool = False) -> None:
+    data = verdict.to_dict()  # type: ignore[attr-defined]
+    print(f"Decision: {data['decision']}")
+    print(f"Summary:  {data['summary']}")
+    print(
+        "Counts:   "
+        f"{data['counts']['ready']} ready, "
+        f"{data['counts']['held']} held, "
+        f"{data['counts']['blocked']} blocked, "
+        f"{data['counts']['total']} total"
+    )
+    if data["recommended_next"]:
+        item = data["recommended_next"]
+        print()
+        print(f"Recommended next: PR #{item['number']} {item['title']}")
+        if item.get("url"):
+            print(f"URL: {item['url']}")
+    if next_only:
+        if data["required_next_steps"]:
+            print()
+            print("Required next steps:")
+            for step in data["required_next_steps"]:
+                print(f"- {step}")
+        return
+
+    print()
+    print("Queue:")
+    for item in data["prs"]:
+        print(f"- PR #{item['number']} [{item['decision']}] {item['title']}")
+        for finding in item["findings"]:
+            print(f"  - [{finding['severity']}] {finding['code']}: {finding['message']}")
+        if item["overlaps_with"]:
+            print(f"  - overlaps with earlier PRs: {item['overlaps_with']}")
+    if data["global_findings"]:
+        print()
+        print("Global findings:")
+        for finding in data["global_findings"]:
+            print(f"- [{finding['severity']}] {finding['code']}: {finding['message']}")
+    if data["required_next_steps"]:
+        print()
+        print("Required next steps:")
+        for step in data["required_next_steps"]:
+            print(f"- {step}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pr-gov",
         description="Pre-tool Git/PR governor for high-velocity AI coding agents.",
     )
-    parser.add_argument("action", choices=VALID_ACTIONS, help="Git/PR action the agent wants to perform.")
+    parser.add_argument("command", choices=VALID_COMMANDS, help="Git/PR action or queue command.")
     parser.add_argument("--repo", default=".", help="Path to the target Git repository.")
     parser.add_argument("--main-ref", default=None, help="Main/base ref, e.g. origin/main.")
     parser.add_argument("--max-files", type=int, default=12, help="Warn when PR diff exceeds this file count.")
+    parser.add_argument("--limit", type=int, default=50, help="Maximum open PRs to inspect for queue commands.")
+    parser.add_argument("--require-review", action="store_true", help="Treat unapproved review state as a queue hold.")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
     parser.add_argument(
         "--strict-exit",
@@ -49,13 +98,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    evidence = collect_evidence(Path(args.repo), main_ref=args.main_ref)
-    verdict = evaluate(args.action, evidence, max_files=args.max_files, main_ref=args.main_ref)
-
-    if args.json:
-        print(json.dumps(verdict.to_dict(), indent=2, sort_keys=True))
+    if args.command in {"queue-status", "next"}:
+        verdict = inspect_queue(
+            Path(args.repo),
+            limit=args.limit,
+            max_files=args.max_files,
+            require_review=args.require_review,
+        )
+        if args.json:
+            print(json.dumps(verdict.to_dict(), indent=2, sort_keys=True))
+        else:
+            _print_queue_text(verdict, next_only=args.command == "next")
     else:
-        _print_text(verdict)
+        evidence = collect_evidence(Path(args.repo), main_ref=args.main_ref)
+        verdict = evaluate(args.command, evidence, max_files=args.max_files, main_ref=args.main_ref)
+
+        if args.json:
+            print(json.dumps(verdict.to_dict(), indent=2, sort_keys=True))
+        else:
+            _print_text(verdict)
 
     if not args.strict_exit:
         return 0
@@ -68,4 +129,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
-
